@@ -233,14 +233,6 @@ nav.tabs{position:absolute;left:0;right:0;bottom:0;z-index:20;padding:6px calc(1
       <h1><span class="dot" aria-hidden="true"></span>PnL</h1>
       <div class="hdrr"><button type="button" class="syncbtn" id="syncBtn" aria-label="Sync and settings"><span class="syncdot warn" id="syncDot"></span><span id="syncTxt">Paper trading</span></button></div>
     </div>
-    <div class="filters">
-      <div class="scope wide" role="group" aria-label="Trade filter" id="filterBar">
-        <button type="button" data-scope="all" class="on">All</button>
-        <button type="button" data-scope="official">Official</button>
-        <button type="button" data-scope="practice">Practice</button>
-        <button type="button" data-scope="override">Override</button>
-      </div>
-    </div>
     <div class="periodbar">
       <div class="seg wide" role="tablist" aria-label="Range">
         <button type="button" data-range="day" role="tab">Day</button>
@@ -317,14 +309,13 @@ const REASON = {stop_loss:"Stop loss", time_stop:"Time stop", full_tp:"Full take
 const state = {
   tab: "calendar",
   range: "month",
-  scope: "all", /* all | official | practice | override */
+  scope: "all",
   cursor: new Date(2026, 10, 1), /* default Nov for the proposal shot; overridden by ?month= */
   openDate: null
 };
 
 (function applyQuery(){
   const q = new URLSearchParams(location.search);
-  if (["all","official","practice","override"].includes(q.get("scope"))) state.scope = q.get("scope");
   if (q.get("tab")) state.tab = q.get("tab");
   if (q.get("range")) state.range = q.get("range");
   const m = q.get("month");
@@ -364,31 +355,12 @@ function px(n){
   return Number(n).toFixed(d);
 }
 function clsPnl(n){ return n > 0.0005 ? "good" : n < -0.0005 ? "bad" : "flat"; }
-function scopeLabel(){
-  return ({all:"All records", official:"Official fills", practice:"Practice / shadow", override:"Overrides"})[state.scope] || "All records";
-}
-function kindOf(t){ return t.kind || t.status; }
-function kindCounts(trades){
-  const c = {official:0, practice:0, override:0};
-  trades.forEach(t => { const k = kindOf(t); if (k in c) c[k]++; });
-  return c;
-}
-function mixLine(trades){
-  const c = kindCounts(trades);
-  const parts = [];
-  if (state.scope === "all"){
-    if (c.official) parts.push(c.official + " official");
-    if (c.practice) parts.push(c.practice + " practice");
-    if (c.override) parts.push(c.override + " override");
-  }
-  return parts.join(" · ");
-}
+function kindOf(t){ return t.kind || t.status || "official"; }
 
 function activeTrades(){
-  if (state.scope === "all") return TRADES;
-  return TRADES.filter(t => (t.kind || t.status) === state.scope);
+  return TRADES;
 }
-function kindRank(t){ return {official:0, override:1, practice:2}[kindOf(t)] ?? 9; }
+function kindRank(t){ return 0; }
 function byClose(a,b){
   const kr = kindRank(a) - kindRank(b);
   if (kr) return kr;
@@ -418,9 +390,6 @@ function summarise(trades){
   return {n, wins, losses, net, best: best && {date:best[0], pnl:best[1]}, worst: worst && {date:worst[0], pnl:worst[1]}, wr};
 }
 function statusBadge(kind){
-  if (kind === "official") return '<span class="badge vault">Official</span>';
-  if (kind === "practice") return '<span class="badge pending">Practice</span>';
-  if (kind === "override") return '<span class="badge excl">Override</span>';
   return '';
 }
 function intensity(pnl, maxAbs){
@@ -431,7 +400,6 @@ function intensity(pnl, maxAbs){
 function render(){
   document.querySelectorAll(".seg button").forEach(b => b.classList.toggle("on", b.dataset.range === state.range));
   document.querySelectorAll(".tab").forEach(b => b.classList.toggle("on", b.dataset.tab === state.tab));
-  document.querySelectorAll("#filterBar button").forEach(b => b.classList.toggle("on", b.dataset.scope === state.scope));
   updateNav();
   const root = document.getElementById("scroller");
   if (state.tab === "trades") root.innerHTML = renderTradesTab();
@@ -445,7 +413,7 @@ function updateNav(){
   const lbl = document.getElementById("navLbl");
   const c = state.cursor;
   if (state.tab !== "calendar"){
-    lbl.innerHTML = "All time<small>" + scopeLabel() + "</small>";
+    lbl.innerHTML = "All time<small>Executed fills</small>";
     document.getElementById("prevBtn").disabled = true;
     document.getElementById("nextBtn").disabled = true;
     return;
@@ -484,13 +452,12 @@ function renderCalendar(){
 }
 
 function renderHero(sum, k, trades){
-  const mix = trades ? mixLine(trades) : "";
   const wr = sum.n ? sum.wr + "% win rate" : "No trades";
   const line = [sum.n + " trade" + (sum.n===1?"":"s"), sum.wins + "W / " + sum.losses + "L", wr].join(" · ");
   return `<div class="hero">
     <div class="k">${k}</div>
     <div class="v ${clsPnl(sum.net)}">${signed(sum.net)}</div>
-    <div class="subline">${line}${mix ? "<br>" + mix : ""}</div>
+    <div class="subline">${line}
   </div>
   <div class="stats">
     <div class="stat"><div class="k">Win rate</div><div class="v">${sum.n?sum.wr+"%":"—"}</div></div>
@@ -543,7 +510,7 @@ function renderMonthView(){
     ${grid}
     <div class="sectiontitle"><span>This month</span><span>${list.length}</span></div>
     ${list.length? `<div class="list">${list.map(tradeRow).join("")}</div>` : emptyMonth()}
-    <p class="note">Realised P&amp;L, after fees and funding, booked on the close date in SAST. ${state.scope==="all"?"Practice and override records are included until you filter them out.":scopeLabel()+" only."}${BUILT_AT? " Built "+BUILT_AT+" SAST.":""}</p>
+    <p class="note">Realised P&amp;L on executed LONG/SHORT fills only, after fees and funding, booked on the close date in SAST. No-trade and shadow legs are not shown.${BUILT_AT? " Built "+BUILT_AT+" SAST.":""}</p>
   </div>`;
 }
 
@@ -610,9 +577,9 @@ function renderTradesTab(){
   const sum = summarise(list);
   return `<div class="view">
     ${renderHero(sum, "All-time net", list)}
-    <div class="sectiontitle"><span>${scopeLabel()}</span><span>${list.length}</span></div>
+    <div class="sectiontitle"><span>Executed fills</span><span>${list.length}</span></div>
     <div class="list">${list.map(tradeRow).join("")}</div>
-    <p class="note">Currency is USD. Practice legs are shadow records (not official fills). Overrides are tagged separately.${BUILT_AT? " Built "+BUILT_AT+" SAST.":""}</p>
+    <p class="note">Currency is USD. Only executed LONG/SHORT paper fills are included.${BUILT_AT? " Built "+BUILT_AT+" SAST.":""}</p>
   </div>`;
 }
 
@@ -735,10 +702,6 @@ document.querySelectorAll(".tab").forEach(b => b.addEventListener("click", ()=>{
   state.tab = b.dataset.tab;
   render();
 }));
-document.querySelectorAll("#filterBar button").forEach(b => b.addEventListener("click", ()=>{
-  state.scope = b.dataset.scope;
-  render();
-}));
 document.getElementById("overlay").addEventListener("click", closeSheet);
 document.getElementById("sheetClose").addEventListener("click", closeSheet);
 
@@ -836,3 +799,5 @@ if ("serviceWorker" in navigator && location.protocol.startsWith("http")) naviga
 </script>
 </body>
 </html>
+
+<!-- site-v2 2026-12-04 08:30 SAST: executed fills only -->

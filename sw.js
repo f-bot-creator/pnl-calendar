@@ -1,6 +1,6 @@
 /* PnL service worker — cache-first app shell. Trade data is never cached here (the app caches it in localStorage).
    Bump CACHE_VERSION whenever you change any file. */
-const CACHE_VERSION = 'v1';
+const CACHE_VERSION = 'v2';
 const CACHE_NAME = 'pnl-shell-' + CACHE_VERSION;
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icons/apple-touch-icon.png', './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png'];
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE_NAME).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())));
